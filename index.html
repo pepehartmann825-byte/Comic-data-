@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Comic Social App</title>
+<title>Comic Social App Pro</title>
 
 <style>
 body{
@@ -44,18 +44,25 @@ button{
 }
 
 .small{font-size:12px;opacity:0.7;}
+
+.topbar{
+  padding:10px;
+}
 </style>
 </head>
 
 <body>
 
-<h1>📚 Comic Social App</h1>
+<h1>📚 Comic Social App PRO</h1>
 
+<div class="topbar">
 <button onclick="login()">🛠 Editor Login</button>
 <button onclick="logout()">👤 User Mode</button>
+</div>
 
 <p id="mode">Mode: USER</p>
 
+<!-- ➕ ADD -->
 <div id="editorBox" style="display:none;">
 <h3>➕ Comic posten</h3>
 <input id="title" placeholder="Titel">
@@ -63,7 +70,14 @@ button{
 <button onclick="addComic()">Posten</button>
 </div>
 
-<h2>🌍 Feed</h2>
+<!-- 🔍 SEARCH -->
+<h3>🔍 Suche</h3>
+<input id="search" placeholder="Comic suchen..." oninput="filterComics()">
+
+<!-- 📊 USER STATS -->
+<h2>📦 Deine Sammlung</h2>
+<p id="stats">0 Comics | 0 Seiten</p>
+
 <div id="feed" class="grid"></div>
 
 <script type="module">
@@ -73,10 +87,12 @@ import {
   getFirestore,
   collection,
   addDoc,
-  getDocs
+  getDocs,
+  deleteDoc,
+  doc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-/* 🔥 FIREBASE CONFIG */
+/* 🔥 FIREBASE */
 const firebaseConfig = {
   apiKey: "YOUR_KEY",
   authDomain: "YOUR_DOMAIN",
@@ -91,6 +107,7 @@ const db = getFirestore(app);
 
 /* 🧠 STATE */
 let isEditor = false;
+let allComics = [];
 
 /* 🔐 MODE */
 function updateMode(){
@@ -107,8 +124,6 @@ window.login = function(){
   if(pass === "1234"){
     isEditor = true;
     updateMode();
-  } else {
-    alert("Falsch!");
   }
 }
 
@@ -118,58 +133,86 @@ window.logout = function(){
   updateMode();
 }
 
-/* ➕ SAVE COMIC */
+/* ➕ ADD COMIC */
 window.addComic = async function(){
 
-  if(!isEditor){
-    alert("Nur Editor!");
-    return;
-  }
-
   let title = document.getElementById("title").value;
-  let pages = document.getElementById("pages").value;
+  let pages = parseInt(document.getElementById("pages").value);
 
   if(!title || !pages) return;
 
-  try {
-    await addDoc(collection(db,"comics"),{
-      title,
-      pages,
-      likes:0,
-      created: Date.now()
-    });
+  await addDoc(collection(db,"comics"),{
+    title,
+    pages,
+    created: Date.now()
+  });
 
-    document.getElementById("title").value="";
-    document.getElementById("pages").value="";
+  document.getElementById("title").value="";
+  document.getElementById("pages").value="";
 
-    loadFeed();
-
-  } catch(e){
-    alert("Fehler beim Speichern");
-    console.error(e);
-  }
+  loadFeed();
 }
 
-/* 🌍 LOAD FEED */
+/* 🌍 LOAD */
 async function loadFeed(){
 
   let snap = await getDocs(collection(db,"comics"));
 
+  allComics = [];
+
+  snap.forEach(d => {
+    allComics.push({ id: d.id, ...d.data() });
+  });
+
+  render(allComics);
+  updateStats(allComics);
+}
+
+/* 🎨 RENDER */
+function render(list){
+
   let box = document.getElementById("feed");
   box.innerHTML = "";
 
-  snap.forEach(d => {
-
-    let c = d.data();
+  list.forEach(c => {
 
     box.innerHTML += `
       <div class="card">
         <h3>${c.title}</h3>
         <p class="small">${c.pages} Seiten</p>
-        <p>❤️ ${c.likes || 0}</p>
+
+        ${isEditor ? `<button onclick="deleteComic('${c.id}')">🗑 Löschen</button>` : ""}
       </div>
     `;
   });
+}
+
+/* 🗑 DELETE */
+window.deleteComic = async function(id){
+
+  await deleteDoc(doc(db,"comics",id));
+  loadFeed();
+}
+
+/* 🔍 SEARCH */
+window.filterComics = function(){
+
+  let value = document.getElementById("search").value.toLowerCase();
+
+  let filtered = allComics.filter(c =>
+    c.title.toLowerCase().includes(value)
+  );
+
+  render(filtered);
+}
+
+/* 📊 STATS */
+function updateStats(list){
+
+  let totalPages = list.reduce((sum,c)=> sum + (c.pages || 0),0);
+
+  document.getElementById("stats").innerText =
+    `${list.length} Comics | ${totalPages} Seiten`;
 }
 
 /* 🚀 START */
